@@ -2,140 +2,153 @@
 import { useState, useEffect } from "react";
 
 const modules = [
-  { name: "Dashboard", icon: "📊" },
+  { name: "Dashboard", icon: "📊", subs: [] },
   { name: "Expense Management", icon: "💸", subs: ["Cash Requests", "Expenses", "Activity", "Pending Approvals"] },
-  { name: "Income Management", icon: "💰", subs: ["Point Of Sales", "Sales History", "Returns", "Deals", "Invoice", "Capture Receipts", "Quotation", "Payments", "Customer Balances"] },
-  { name: "CRM", icon: "👥", subs: ["Accounts", "Tasks", "Task Configurations"] },
-  { name: "HR & Payroll", icon: "👨‍💼", subs: ["Employees", "Designations", "Salary Components", "Salary Templates", "Pay Runs"] },
-  { name: "Accounting", icon: "📚", subs: ["Journals", "Trial Balance", "Income Statement", "Balance Sheet", "Bank Accounts", "Chart Of Accounts", "Budgets", "Taxes", "Currency", "Approval Levels"] },
-  { name: "Inventory", icon: "📦", subs: ["Store", "Product Category", "Goods & Services", "Stock Status", "Stock Count"] },
-  { name: "Purchasing", icon: "🛒", subs: ["Suppliers", "Purchase Requests", "Purchase Orders", "Goods Received"] },
+  { name: "Income Management", icon: "💰", subs: ["Point Of Sales", "Sales", "Invoices", "Receipts"] },
+  { name: "CRM", icon: "👥", subs: ["Accounts", "Tasks", "Task Configuration"] },
+  { name: "HR & Payroll", icon: "🧑‍💼", subs: ["Employees", "Designations", "Payroll"] },
+  { name: "Accounting", icon: "📒", subs: ["Journals", "Trial Balance", "Reports"] },
+  { name: "Inventory", icon: "📦", subs: ["Store", "Product Category", "Products"] },
+  { name: "Purchasing", icon: "🛒", subs: ["Suppliers", "Purchase Requests"] },
   { name: "Fixed Assets", icon: "🏢", subs: ["Asset Register", "Depreciation"] },
   { name: "Audit Trail", icon: "🔍", subs: ["Full Audit Trail"] },
   { name: "Users & Security", icon: "🔐", subs: ["Users", "Roles", "2FA"] },
   { name: "Company Settings", icon: "⚙️", subs: ["Profile", "Subscription"] },
 ];
 
-export default function Home() {
-  const [aiOpen, setAiOpen] = useState(false);
-  const [aiMsg, setAiMsg] = useState("");
-  const [teaching, setTeaching] = useState("");
-  const [memory, setMemory] = useState<any[]>([]);
-  const [aiChat, setAiChat] = useState([{ role: "ai", text: "Hi Moses! I'm Kijwala AI v2. I now LEARN. Ask me anything — finance, business, or general knowledge. If I don't know, teach me and I'll remember forever." }]);
+type Item = { id: number; title: string; amount: number; date: string };
 
-  // Load what AI learned before
+export default function Home() {
+  const [openModule, setOpenModule] = useState<string | null>(null);
+  const [activeModule, setActiveModule] = useState("Dashboard");
+  const [activeSub, setActiveSub] = useState<string | null>(null);
+  const [items, setItems] = useState<Item[]>([]);
+  const [title, setTitle] = useState("");
+  const [amount, setAmount] = useState("");
+  const [showForm, setShowForm] = useState(false);
+
   useEffect(() => {
-    const saved = localStorage.getItem("kijwala_memory");
-    if (saved) setMemory(JSON.parse(saved));
+    const saved = localStorage.getItem("kijwala-items");
+    if (saved) setItems(JSON.parse(saved));
   }, []);
 
-  const saveMemory = (q: string, a: string) => {
-    const newMem = [...memory, { question: q.toLowerCase(), answer: a }];
-    setMemory(newMem);
-    localStorage.setItem("kijwala_memory", JSON.stringify(newMem));
-  };
+  useEffect(() => {
+    localStorage.setItem("kijwala-items", JSON.stringify(items));
+  }, [items]);
 
-  async function askAI() {
-    if (!aiMsg.trim()) return;
-    const q = aiMsg.trim();
-    const lowerQ = q.toLowerCase();
-    setAiChat((prev) => [...prev, { role: "user", text: q }]);
-    setAiMsg("");
+  const totalExpenses = items.filter(i => activeModule === "Expense Management" || activeModule === "Dashboard").reduce((s, i) => s + i.amount, 0);
 
-    // 1. IF WE ARE IN TEACHING MODE - user is giving the answer
-    if (teaching) {
-      saveMemory(teaching, q);
-      setAiChat((prev) => [...prev, { role: "ai", text: `✅ Learned! From now on, when someone asks "${teaching}", I'll answer: "${q}". I will remember this even after refresh.` }]);
-      setTeaching("");
-      return;
+  function handleModuleClick(name: string) {
+    if (name === "Dashboard") {
+      setActiveModule("Dashboard"); setActiveSub(null); setOpenModule(null); return;
     }
+    // Toggle open / close
+    setOpenModule(openModule === name ? null : name);
+    setActiveModule(name);
+    setActiveSub(null);
+  }
 
-    // 2. CHECK MEMORY - Did we learn this before?
-    const learned = memory.find((m) => lowerQ.includes(m.question) || m.question.includes(lowerQ));
-    if (learned) {
-      setAiChat((prev) => [...prev, { role: "ai", text: `From my experience: ${learned.answer}` }]);
-      return;
-    }
+  function handleSubClick(moduleName: string, sub: string) {
+    setActiveModule(moduleName);
+    setActiveSub(sub);
+    setShowForm(false);
+  }
 
-    // 3. FINANCE BRAIN - Company stuff
-    if (lowerQ.includes("expense") || lowerQ.includes("spend")) {
-      setAiChat((prev) => [...prev, { role: "ai", text: "Total Expenses are still 0 UGX. No pending approvals. Want me to help you create a new expense request? Tell me amount + reason." }]);
-      return;
-    }
-    if (lowerQ.includes("income") || lowerQ.includes("sales") || lowerQ.includes("revenue")) {
-      setAiChat((prev) => [...prev, { role: "ai", text: "Total Income is 0 UGX so far. You can add a sale in Income Management > Point Of Sales. Want me to walk you through it?" }]);
-      return;
-    }
-    if (lowerQ.includes("approval") || lowerQ.includes("pending")) {
-      setAiChat((prev) => [...prev, { role: "ai", text: "You have 0 pending approvals. All clear. When a worker submits a cash request, I will alert you here and can auto-approve if you teach me the rule." }]);
-      return;
-    }
-
-    // 4. WORLD BRAIN - Outside finance, search Wikipedia live
-    try {
-      setAiChat((prev) => [...prev, { role: "ai", text: "Searching world knowledge..." }]);
-      const res = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(q)}`);
-      const data = await res.json();
-      if (data.extract) {
-        setAiChat((prev) => {
-          const withoutSearching = prev.filter((m) => m.text !== "Searching world knowledge...");
-          return [...withoutSearching, { role: "ai", text: `${data.extract} (Source: Wikipedia)` }];
-        });
-        return;
-      }
-    } catch (e) {}
-
-    // 5. DON'T KNOW - ASK TO TEACH
-    setAiChat((prev) => {
-      const withoutSearching = prev.filter((m) => m.text !== "Searching world knowledge...");
-      return [...withoutSearching, { role: "ai", text: `I don't know that yet — but I can learn! What should I answer when someone asks "${q}"? Type the answer now and I'll remember it.` }];
-    });
-    setTeaching(q);
+  function addItem() {
+    if (!title || !amount) return alert("Fill title and amount");
+    const newItem = { id: Date.now(), title, amount: Number(amount), date: new Date().toLocaleDateString() };
+    setItems([...items, newItem]);
+    setTitle(""); setAmount(""); setShowForm(false);
   }
 
   return (
-    <div style={{ display: "flex", minHeight: "100vh", fontFamily: "sans-serif" }}>
-      <div style={{ width: 280, background: "#0f172a", color: "white", padding: 20, overflowY: "auto" }}>
-        <h2 style={{ marginBottom: 20 }}>🏛️ KIijwala ERP</h2>
+    <div style={{ display: "flex", minHeight: "100vh", fontFamily: "sans-serif", background: "#f6f7fb" }}>
+      {/* SIDEBAR */}
+      <div style={{ width: 280, background: "#111827", color: "white", padding: 16 }}>
+        <h2 style={{ fontSize: 20, marginBottom: 20 }}>🏢 Kijwala ERP</h2>
         {modules.map((m) => (
-          <div key={m.name} style={{ marginBottom: 14 }}>
-            <div style={{ fontWeight: "bold", fontSize: 14 }}>{m.icon} {m.name}</div>
-            {m.subs?.map((s) => (
-              <div key={s} style={{ fontSize: 13, color: "#cbd5e1", paddingLeft: 24, marginTop: 4, cursor: "pointer" }}>• {s}</div>
+          <div key={m.name} style={{ marginBottom: 4 }}>
+            <div
+              onClick={() => handleModuleClick(m.name)}
+              style={{
+                padding: "10px 12px", cursor: "pointer", borderRadius: 8,
+                background: activeModule === m.name ? "#2563eb" : "transparent",
+                display: "flex", justifyContent: "space-between"
+              }}
+            >
+              <span>{m.icon} {m.name}</span>
+              {m.subs.length > 0 && <span>{openModule === m.name ? "▼" : "▶"}</span>}
+            </div>
+            {/* SUB ITEMS - ONLY SHOW WHEN OPEN */}
+            {openModule === m.name && m.subs.map((sub) => (
+              <div
+                key={sub}
+                onClick={() => handleSubClick(m.name, sub)}
+                style={{
+                  padding: "8px 12px 8px 36px", cursor: "pointer", borderRadius: 6, fontSize: 14,
+                  background: activeSub === sub ? "#374151" : "transparent", color: "#d1d5db"
+                }}
+              >
+                • {sub}
+              </div>
             ))}
           </div>
         ))}
       </div>
 
-      <div style={{ flex: 1, padding: 30, background: "#f1f5f9" }}>
-        <h1>Welcome back, Moses 👋</h1>
-        <p>Multi-Company ERP • Africa/Kampala • UGX / USD • AI Memory: {memory.length} things learned</p>
-        <div style={{ display: "flex", gap: 15, marginTop: 20 }}>
-          <div style={{ background: "white", padding: 20, borderRadius: 10, flex: 1 }}><b>💰 Total Income</b><h2>0 UGX</h2></div>
-          <div style={{ background: "white", padding: 20, borderRadius: 10, flex: 1 }}><b>💸 Total Expenses</b><h2>0 UGX</h2></div>
-          <div style={{ background: "white", padding: 20, borderRadius: 10, flex: 1 }}><b>⏳ Pending Approvals</b><h2>0</h2></div>
-        </div>
-        <p style={{ marginTop: 30, color: "#64748b" }}>Test the AI: Ask "Who is Nelson Mandela?" then ask "What is our rent?" and teach it.</p>
-      </div>
-
-      <div onClick={() => setAiOpen(!aiOpen)} style={{ position: "fixed", bottom: 20, right: 20, background: "#2563eb", color: "white", padding: "14px 20px", borderRadius: 50, fontWeight: "bold", cursor: "pointer", boxShadow: "0 4px 20px rgba(0,0,0,0.3)", zIndex: 100 }}>
-        🤖 AI Assistant — Ask me anything
-      </div>
-
-      {aiOpen && (
-        <div style={{ position: "fixed", bottom: 80, right: 20, width: 350, height: 500, background: "white", borderRadius: 15, boxShadow: "0 10px 40px rgba(0,0,0,0.3)", display: "flex", flexDirection: "column", overflow: "hidden", zIndex: 100 }}>
-          <div style={{ background: "#0f172a", color: "white", padding: 15, fontWeight: "bold" }}>🤖 Kijwala AI — Learning Mode <span style={{ float: "right", cursor: "pointer" }} onClick={() => setAiOpen(false)}>✕</span></div>
-          <div style={{ flex: 1, padding: 15, overflowY: "auto" }}>
-            {aiChat.map((c, i) => (
-              <div key={i} style={{ background: c.role === "ai" ? "#f1f5f9" : "#dbeafe", padding: 10, borderRadius: 10, marginBottom: 10, fontSize: 14 }}>{c.text}</div>
-            ))}
+      {/* MAIN CONTENT */}
+      <div style={{ flex: 1, padding: 24 }}>
+        {!activeSub && activeModule === "Dashboard" && (
+          <div>
+            <h1>Welcome back, Moses 👋</h1>
+            <p>Here is what is happening in your business today.</p>
+            <div style={{ display: "flex", gap: 16, marginTop: 20, flexWrap: "wrap" }}>
+              <div style={card}>Total Income<br /><b>0 UGX</b></div>
+              <div style={card}>Total Expenses<br /><b>{totalExpenses.toLocaleString()} UGX</b></div>
+              <div style={card}>Items Saved<br /><b>{items.length}</b></div>
+            </div>
+            <p style={{ marginTop: 20, color: "#666" }}>👈 Click a module on the left to open it. Then click a sub-item to see its page.</p>
           </div>
-          <div style={{ display: "flex", padding: 10, borderTop: "1px solid #e2e8f0" }}>
-            <input value={aiMsg} onChange={(e) => setAiMsg(e.target.value)} placeholder={teaching ? "Type the answer to teach me..." : "Ask anything..."} style={{ flex: 1, padding: 10, borderRadius: 8, border: "1px solid #cbd5e1" }} onKeyDown={(e) => { if (e.key === "Enter") askAI(); }} />
-            <button onClick={askAI} style={{ marginLeft: 8, background: "#2563eb", color: "white", border: "none", padding: "10px 15px", borderRadius: 8, cursor: "pointer" }}>Send</button>
+        )}
+
+        {!activeSub && activeModule !== "Dashboard" && (
+          <div>
+            <h1>{activeModule}</h1>
+            <p>Tap the ▶ arrow to open this module and see its items, then tap an item to open its page.</p>
+            <button onClick={() => setOpenModule(activeModule)} style={btn}>▶ Open {activeModule}</button>
           </div>
-        </div>
-      )}
+        )}
+
+        {activeSub && (
+          <div>
+            <h1>{activeSub}</h1>
+            <p>{activeModule} → {activeSub}</p>
+            <button onClick={() => setShowForm(!showForm)} style={btn}>
+              {showForm ? "Close" : "+ Add New"}
+            </button>
+            {showForm && (
+              <div style={{ background: "white", padding: 16, borderRadius: 10, marginTop: 16, maxWidth: 400 }}>
+                <input placeholder="Title e.g. Office Supplies" value={title} onChange={e => setTitle(e.target.value)} style={input} />
+                <input placeholder="Amount e.g. 50000" type="number" value={amount} onChange={e => setAmount(e.target.value)} style={input} />
+                <button onClick={addItem} style={btn}>Save</button>
+              </div>
+            )}
+            <div style={{ marginTop: 20 }}>
+              {items.length === 0 ? <p>No records yet. Click + Add New to add your first test expense.</p> :
+                items.map(it => (
+                  <div key={it.id} style={{ background: "white", padding: 12, borderRadius: 8, marginBottom: 8, display: "flex", justifyContent: "space-between" }}>
+                    <span>{it.title} — {it.date}</span><b>{it.amount.toLocaleString()} UGX</b>
+                  </div>
+                ))
+              }
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
+
+const card: any = { background: "white", padding: 20, borderRadius: 12, minWidth: 180, boxShadow: "0 1px 3px rgba(0,0,0,0.1)" };
+const btn: any = { background: "#111827", color: "white", padding: "10px 16px", borderRadius: 8, border: "none", cursor: "pointer", marginTop: 10 };
+const input: any = { width: "100%", padding: 10, marginBottom: 10, borderRadius: 8, border: "1px solid #ddd", boxSizing: "border-box" };
